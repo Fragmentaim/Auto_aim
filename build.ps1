@@ -49,7 +49,7 @@ $include_dirs = "/I.\opencv\opencv\build\include /I.\onnxruntime\include"
 $lib_dirs = "/link /LIBPATH:.\opencv\opencv\build\x64\vc16\lib /LIBPATH:.\onnxruntime\lib"
 
 # Notice: #pragma comment(lib, "opencv_world4110.lib") is in main.cpp, which requires OpenCV 4.11.0
-cl.exe /O2 /EHsc /std:c++17 main.cpp $include_dirs $lib_dirs d3d11.lib dxgi.lib user32.lib gdi32.lib /out:YoloAimAssistant.exe
+cl.exe /O2 /EHsc /std:c++17 main.cpp $include_dirs $lib_dirs d3d11.lib dxgi.lib user32.lib gdi32.lib comdlg32.lib /out:YoloAimAssistant.exe
 
 if ($LASTEXITCODE -eq 0) {
     Write-Host "Build successful! Copying DLLs..."

@@ -55,6 +55,30 @@ void SafeRelease(T** ppT) {
     }
 }
 
+#include <commdlg.h> // For GetOpenFileName
+
+// --- Helper Functions ---
+std::string OpenFileDialog() {
+    OPENFILENAMEA ofn;
+    CHAR szFile[260] = { 0 };
+    ZeroMemory(&ofn, sizeof(OPENFILENAMEA));
+    ofn.lStructSize = sizeof(OPENFILENAMEA);
+    ofn.hwndOwner = NULL;
+    ofn.lpstrFile = szFile;
+    ofn.nMaxFile = sizeof(szFile);
+    ofn.lpstrFilter = "ONNX Models (*.onnx)\0*.onnx\0All Files (*.*)\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFileTitle = NULL;
+    ofn.nMaxFileTitle = 0;
+    ofn.lpstrInitialDir = NULL;
+    ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST;
+
+    if (GetOpenFileNameA(&ofn) == TRUE) {
+        return std::string(ofn.lpstrFile);
+    }
+    return "";
+}
+
 // --- 数据结构定义 ---
 
 struct Detection {
@@ -443,8 +467,8 @@ private:
 // --- 5. 核心协调器 (AimAssistant) ---
 class AimAssistant {
 public:
-    AimAssistant()
-        : cfg(),
+    AimAssistant(const Config& user_cfg)
+        : cfg(user_cfg),
         capturer(cfg.crop_size, cfg.crop_size), // 传递 crop_size
         detector(cfg),
         mouse(),
@@ -675,9 +699,24 @@ private:
 };
 
 // --- 主函数 ---
-int main() {
+int main(int argc, char* argv[]) {
     try {
-        AimAssistant assistant;
+        Config cfg;
+        
+        // 允许通过命令行参数或文件选择对话框指定模型
+        if (argc > 1) {
+            cfg.model_path = argv[1];
+        } else {
+            std::cout << "No model specified. Please select a YOLO ONNX model file." << std::endl;
+            std::string selected_model = OpenFileDialog();
+            if (!selected_model.empty()) {
+                cfg.model_path = selected_model;
+            } else {
+                std::cout << "No model selected. Using default: " << cfg.model_path << std::endl;
+            }
+        }
+        
+        AimAssistant assistant(cfg);
         assistant.Run();
     }
     catch (const std::exception& e) {
