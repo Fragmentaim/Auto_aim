@@ -10,6 +10,7 @@
 #include <memory>
 #include <sstream> // For std::ostringstream
 #include <thread>  // For std::this_thread
+#include <random>  // For std::mt19937
 
 // Windows & DirectX
 #include <windows.h>
@@ -25,12 +26,15 @@
 // OpenCV
 #include <opencv2/opencv.hpp>
 #ifdef _DEBUG
-#pragma comment(lib, "opencv_world4110d.lib") // Çë¸ù¾İÄãµÄOpenCV°æ±¾ĞŞ¸Ä
+#pragma comment(lib, "opencv_world4110d.lib") // è¯·æ ¹æ®ä½ çš„OpenCVç‰ˆæœ¬ä¿®æ”¹
 #else
-#pragma comment(lib, "opencv_world4110.lib") // Çë¸ù¾İÄãµÄOpenCV°æ±¾ĞŞ¸Ä
+#pragma comment(lib, "opencv_world4110.lib") // è¯·æ ¹æ®ä½ çš„OpenCVç‰ˆæœ¬ä¿®æ”¹
 #endif
 
-// Input Simulator (È·±£Í·ÎÄ¼şÔÚÏîÄ¿Â·¾¶ÖĞ)
+#define CVUI_IMPLEMENTATION
+#include "cvui.h"
+
+// Input Simulator (ç¡®ä¿å¤´æ–‡ä»¶åœ¨é¡¹ç›®è·¯å¾„ä¸­)
 #include "InputSimulator.hpp"
 
 // Forward Declarations
@@ -42,7 +46,7 @@ class ObjectDetector;
 class MouseController;
 class AimAssistant;
 
-// --- ¸¨Öúºê ---
+// --- è¾…åŠ©å® ---
 template<class T>
 void SafeRelease(T** ppT) {
     if (*ppT) {
@@ -51,7 +55,7 @@ void SafeRelease(T** ppT) {
     }
 }
 
-// --- Êı¾İ½á¹¹¶¨Òå ---
+// --- æ•°æ®ç»“æ„å®šä¹‰ ---
 
 struct Detection {
     cv::Rect box;
@@ -66,28 +70,32 @@ struct TimingDetails {
     double total_loop_ms = 0;
 };
 
-// --- 1. ÅäÖÃÖĞĞÄ (Config) ---
+// --- 1. é…ç½®ä¸­å¿ƒ (Config) ---
 class Config {
 public:
-    const wchar_t* model_path = L"apex_final.onnx";
-    const bool use_end_to_end_onnx = true;
-    const char* trt_cache_path = ".\\engine_cache";
-    const int crop_size = 640;
-    const int max_lock_distance_pixels = 100;
-    const float confidence_threshold = 0.5f;
-    const float nms_threshold = 0.4f;
-    const int smooth_aim_key = VK_LBUTTON;
-    const int single_shot_key = VK_F8;
-    const double aim_smoothing = 1.0;
-    const double target_y_ratio = 0.3;
-    const double sensitivity = 1.0;
-    const double pixels_for_360_turn = 16410;
-    const double horizontal_fov = 120.0;
-    const bool enable_visualization = true;
-    const std::string window_name = "YOLO Real-time Detection";
+    std::string model_path = "apex_final.onnx";
+    bool use_end_to_end_onnx = true;
+    std::string trt_cache_path = ".\\engine_cache";
+    int crop_size = 640;
+    int max_lock_distance_pixels = 100;
+    float confidence_threshold = 0.5f;
+    float nms_threshold = 0.4f;
+    int smooth_aim_key = VK_LBUTTON;
+    int single_shot_key = VK_F8;
+    double aim_smoothing = 1.0;
+    double target_y_ratio = 0.3;
+    double sensitivity = 1.0;
+    double pixels_for_360_turn = 16410;
+    double horizontal_fov = 120.0;
+    double vertical_fov = 90.0;
+    bool enable_visualization = true;
+    std::string window_name = "YOLO Real-time Detection";
+    bool use_openvino = false;
+    bool use_tensorrt = true;
+    int mouse_random_jitter = 3;
 };
 
-// --- 2. Êó±ê¿ØÖÆÆ÷ (MouseController) ---
+// --- 2. é¼ æ ‡æ§åˆ¶å™¨ (MouseController) ---
 class MouseController {
 public:
     MouseController() {
@@ -144,7 +152,7 @@ private:
     pIbSendMouseMove IbSendMouseMove_ptr = nullptr;
 };
 
-// --- 3. ÆÁÄ»²¶×½Æ÷ (ScreenCapturer) - ÓÅ»¯°æ±¾ ---
+// --- 3. å±å¹•æ•æ‰å™¨ (ScreenCapturer) - ä¼˜åŒ–ç‰ˆæœ¬ ---
 class ScreenCapturer {
 public:
     ScreenCapturer(int crop_width, int crop_height) {
@@ -269,7 +277,7 @@ private:
     int height = 0;
 };
 
-// --- 4. Ä¿±ê¼ì²âÆ÷ (ObjectDetector) ---
+// --- 4. ç›®æ ‡æ£€æµ‹å™¨ (ObjectDetector) ---
 class ObjectDetector {
 public:
     ObjectDetector(const Config& cfg)
@@ -280,14 +288,31 @@ public:
         session_options.SetIntraOpNumThreads(1);
         session_options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 
-        OrtTensorRTProviderOptions trt_options{};
-        trt_options.device_id = 0;
-        trt_options.trt_fp16_enable = 1;
-        trt_options.trt_engine_cache_enable = 1;
-        trt_options.trt_engine_cache_path = cfg.trt_cache_path;
-        session_options.AppendExecutionProvider_TensorRT(trt_options);
+        if (cfg.use_openvino) {
+            try {
+                OrtOpenVINOProviderOptions ov_options;
+                ov_options.device_type = "GPU"; // Enable Intel GPU XMX
+                session_options.AppendExecutionProvider_OpenVINO(ov_options);
+                std::cout << "--- OpenVINO Execution Provider (GPU) enabled! ---" << std::endl;
+            } catch (const std::exception& e) {
+                std::cerr << "Failed to enable OpenVINO EP: " << e.what() << "\nFalling back to CPU." << std::endl;
+            }
+        } else if (cfg.use_tensorrt) {
+            try {
+                OrtTensorRTProviderOptions trt_options{};
+                trt_options.device_id = 0;
+                trt_options.trt_fp16_enable = 1;
+                trt_options.trt_engine_cache_enable = 1;
+                trt_options.trt_engine_cache_path = cfg.trt_cache_path.c_str();
+                session_options.AppendExecutionProvider_TensorRT(trt_options);
+                std::cout << "--- TensorRT Execution Provider enabled! ---" << std::endl;
+            } catch (const std::exception& e) {
+                std::cerr << "Failed to enable TensorRT EP: " << e.what() << "\nFalling back to CPU." << std::endl;
+            }
+        }
 
-        session = Ort::Session(env, cfg.model_path, session_options);
+        std::wstring w_model_path(cfg.model_path.begin(), cfg.model_path.end());
+        session = Ort::Session(env, w_model_path.c_str(), session_options);
         std::cout << "--- Model loaded successfully! ---" << std::endl;
     }
 
@@ -299,9 +324,17 @@ public:
         auto stage_start = std::chrono::high_resolution_clock::now();
 
         auto input_tensor_info = session.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo();
-        const auto& input_shape = input_tensor_info.GetShape();
-        const int64_t input_height = input_shape[2];
-        const int64_t input_width = input_shape[3];
+        auto input_shape = input_tensor_info.GetShape();
+        int64_t input_height = input_shape[2];
+        int64_t input_width = input_shape[3];
+
+        if (input_height <= 0) input_height = cfg.crop_size;
+        if (input_width <= 0) input_width = cfg.crop_size;
+        
+        std::vector<int64_t> actual_input_shape = input_shape;
+        actual_input_shape[0] = 1;
+        actual_input_shape[2] = input_height;
+        actual_input_shape[3] = input_width;
 
         float ratio_h = static_cast<float>(input_height) / image.rows;
         float ratio_w = static_cast<float>(input_width) / image.cols;
@@ -329,7 +362,7 @@ public:
         const char* output_names[] = { output_name_ptr.get() };
 
         Ort::MemoryInfo memory_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-        Ort::Value input_tensor = Ort::Value::CreateTensor<float>(memory_info, blob.ptr<float>(), blob.total(), input_shape.data(), input_shape.size());
+        Ort::Value input_tensor = Ort::Value::CreateTensor<float>(memory_info, blob.ptr<float>(), blob.total(), actual_input_shape.data(), actual_input_shape.size());
 
         auto output_tensors = session.Run(Ort::RunOptions{ nullptr }, input_names, &input_tensor, 1, output_names, 1);
         auto stage_end_inference = std::chrono::high_resolution_clock::now();
@@ -359,8 +392,15 @@ public:
         else {
             const float* output_data = output_tensors.front().GetTensorData<float>();
             const auto& output_shape = output_tensors.front().GetTensorTypeAndShapeInfo().GetShape();
-            cv::Mat output_mat(output_shape[1], output_shape[2], CV_32F, (void*)output_data);
-            output_mat = output_mat.t();
+            
+            bool is_yolov8 = output_shape[1] < output_shape[2];
+            cv::Mat output_mat;
+            if (is_yolov8) {
+                output_mat = cv::Mat(output_shape[1], output_shape[2], CV_32F, (void*)output_data);
+                output_mat = output_mat.t();
+            } else {
+                output_mat = cv::Mat(output_shape[1], output_shape[2], CV_32F, (void*)output_data);
+            }
 
             std::vector<cv::Rect> boxes;
             std::vector<float> confidences;
@@ -399,12 +439,12 @@ private:
     Ort::Session session;
 };
 
-// --- 5. ºËĞÄĞ­µ÷Æ÷ (AimAssistant) ---
+// --- 5. æ ¸å¿ƒåè°ƒå™¨ (AimAssistant) ---
 class AimAssistant {
 public:
     AimAssistant()
         : cfg(),
-        capturer(cfg.crop_size, cfg.crop_size), // ´«µİ crop_size
+        capturer(cfg.crop_size, cfg.crop_size), // ä¼ é€’ crop_size
         detector(cfg),
         mouse(),
         crop_region((capturer.getWidth() - cfg.crop_size) / 2, (capturer.getHeight() - cfg.crop_size) / 2, cfg.crop_size, cfg.crop_size),
@@ -414,10 +454,13 @@ public:
         if (capturer.getWidth() < cfg.crop_size || capturer.getHeight() < cfg.crop_size) {
             throw std::runtime_error("Screen resolution is smaller than configured crop_size.");
         }
-        mouse_correction_factor = (cfg.horizontal_fov / static_cast<double>(capturer.getWidth()))
+        mouse_correction_factor_h = (cfg.horizontal_fov / static_cast<double>(capturer.getWidth()))
+            * (cfg.pixels_for_360_turn / 360.0);
+        mouse_correction_factor_v = (cfg.vertical_fov / static_cast<double>(capturer.getHeight()))
             * (cfg.pixels_for_360_turn / 360.0);
         if (is_visualizing) {
             cv::namedWindow(cfg.window_name, cv::WINDOW_AUTOSIZE);
+            cvui::init(cfg.window_name);
         }
         std::cout << "--- Detection will run on a centered " << cfg.crop_size << "x" << cfg.crop_size << " region. ---" << std::endl;
         print_instructions();
@@ -436,6 +479,11 @@ public:
             }
             detector.Detect(captured_frame, detections, cfg, timings);
             Detection* best_target = findBestTarget();
+            
+            // Update correction factors dynamically
+            mouse_correction_factor_h = (cfg.horizontal_fov / static_cast<double>(capturer.getWidth())) * (cfg.pixels_for_360_turn / 360.0);
+            mouse_correction_factor_v = (cfg.vertical_fov / static_cast<double>(capturer.getHeight())) * (cfg.pixels_for_360_turn / 360.0);
+            
             handleMouseInput(best_target);
             auto loop_end_time = std::chrono::high_resolution_clock::now();
             timings.total_loop_ms = std::chrono::duration<double, std::milli>(loop_end_time - loop_start_time).count();
@@ -486,10 +534,16 @@ private:
             );
             double dx_pixels = target_point.x - crop_center.x;
             double dy_pixels = target_point.y - crop_center.y;
-            double corrected_dx = dx_pixels * mouse_correction_factor;
-            double corrected_dy = dy_pixels * mouse_correction_factor;
-            int move_x = static_cast<int>(corrected_dx * cfg.aim_smoothing);
-            int move_y = static_cast<int>(corrected_dy * cfg.aim_smoothing);
+            double corrected_dx = dx_pixels * mouse_correction_factor_h;
+            double corrected_dy = dy_pixels * mouse_correction_factor_v;
+            
+            // Add some human-like random jitter
+            static std::mt19937 rng(std::random_device{}());
+            std::uniform_int_distribution<int> dist(-cfg.mouse_random_jitter, cfg.mouse_random_jitter);
+            
+            int move_x = static_cast<int>(corrected_dx * cfg.aim_smoothing) + (std::abs(corrected_dx) > 2 ? dist(rng) : 0);
+            int move_y = static_cast<int>(corrected_dy * cfg.aim_smoothing) + (std::abs(corrected_dy) > 2 ? dist(rng) : 0);
+            
             if (std::abs(move_x) > 0 || std::abs(move_y) > 0) {
                 mouse.MoveRelative(move_x, move_y);
             }
@@ -503,8 +557,8 @@ private:
             );
             double dx_pixels = target_point.x - crop_center.x;
             double dy_pixels = target_point.y - crop_center.y;
-            double corrected_dx = dx_pixels * mouse_correction_factor;
-            double corrected_dy = dy_pixels * mouse_correction_factor;
+            double corrected_dx = dx_pixels * mouse_correction_factor_h;
+            double corrected_dy = dy_pixels * mouse_correction_factor_v;
             int move_x = static_cast<int>(corrected_dx);
             int move_y = static_cast<int>(corrected_dy);
             if (std::abs(move_x) > 0 || std::abs(move_y) > 0) {
@@ -547,11 +601,41 @@ private:
             std::string label = "ID:" + std::to_string(det.class_id) + " " + cv::format("%.2f", det.confidence);
             cv::putText(captured_frame, label, cv::Point(det.box.x, det.box.y - 5), cv::FONT_HERSHEY_SIMPLEX, 0.5, color, 1);
         }
+        
+        cvui::context(cfg.window_name);
+        cvui::window(captured_frame, 10, 10, 250, 480, "Aim Assistant Settings");
+        cvui::beginColumn(captured_frame, 20, 40, 230, 430, 10);
+        
+        cvui::text("Aim Smoothing");
+        cvui::trackbar(210, &cfg.aim_smoothing, 0.0, 2.0);
+        
+        cvui::text("Confidence Thresh");
+        cvui::trackbar(210, &cfg.confidence_threshold, 0.01f, 1.0f);
+        
+        cvui::text("Max Lock Dist");
+        cvui::trackbar(210, &cfg.max_lock_distance_pixels, 10, 300);
+        
+        cvui::text("Target Y Ratio");
+        cvui::trackbar(210, &cfg.target_y_ratio, 0.0, 1.0);
+
+        cvui::text("Horizontal FOV");
+        cvui::trackbar(210, &cfg.horizontal_fov, 60.0, 140.0);
+        
+        cvui::text("Vertical FOV");
+        cvui::trackbar(210, &cfg.vertical_fov, 60.0, 140.0);
+
+        cvui::text("Mouse Jitter");
+        cvui::trackbar(210, &cfg.mouse_random_jitter, 0, 10);
+        
+        cvui::endColumn();
+        
+        cvui::update();
+
         if (smoothed_total > 0) {
             double smoothed_fps = 1000.0 / smoothed_total;
             std::ostringstream stats_stream;
             stats_stream << std::fixed << std::setprecision(1) << "FPS: " << smoothed_fps;
-            cv::putText(captured_frame, stats_stream.str(), cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1, cv::Scalar(0, 255, 255), 2);
+            cv::putText(captured_frame, stats_stream.str(), cv::Point(280, 30), cv::FONT_HERSHEY_SIMPLEX, 1, cv::Scalar(0, 255, 255), 2);
         }
         cv::imshow(cfg.window_name, captured_frame);
     }
@@ -560,6 +644,7 @@ private:
         is_visualizing = !is_visualizing;
         if (is_visualizing) {
             cv::namedWindow(cfg.window_name, cv::WINDOW_AUTOSIZE);
+            cvui::init(cfg.window_name);
             std::cout << "\n[INFO] Visualization toggled ON." << std::endl;
         }
         else {
@@ -574,7 +659,8 @@ private:
     MouseController mouse;
     const cv::Rect crop_region;
     const cv::Point crop_center;
-    double mouse_correction_factor = 1.0;
+    double mouse_correction_factor_h = 1.0;
+    double mouse_correction_factor_v = 1.0;
     cv::Mat captured_frame;
     std::vector<Detection> detections;
     TimingDetails timings;
@@ -584,7 +670,7 @@ private:
     int frame_count_for_console = 0;
 };
 
-// --- Ö÷º¯Êı ---
+// --- ä¸»å‡½æ•° ---
 int main() {
     try {
         AimAssistant assistant;

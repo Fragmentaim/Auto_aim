@@ -1,0 +1,14 @@
+{
+  "name": "yolo-aim-assistant",
+  "version": "1.0.0",
+  "dependencies": [
+    "opencv4",
+    {
+      "name": "onnxruntime",
+      "features": [
+        "tensorrt",
+        "openvino"
+      ]
+    }
+  ]
+}
