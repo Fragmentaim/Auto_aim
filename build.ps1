@@ -28,18 +28,27 @@ if (-not (Test-Path "onnxruntime")) {
 
 # 3. Setup MSVC environment
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-if (Test-Path $vswhere) {
-    $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    if ($vsPath) {
-        $vcvars = "$vsPath\VC\Auxiliary\Build\vcvarsall.bat"
-        if (Test-Path $vcvars) {
-            Write-Host "Setting up MSVC environment..."
-            cmd.exe /c "`"$vcvars`" $Architecture && set" | ForEach-Object {
-                if ($_ -match "^(.*?)=(.*)$") {
-                    Set-Item -Path "Env:\$($matches[1])" -Value $matches[2]
-                }
-            }
-        }
+if (-not (Test-Path $vswhere)) {
+    Write-Host "ERROR: vswhere.exe not found! Please install Visual Studio 2019/2022 with C++ desktop development."
+    exit 1
+}
+
+$vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (-not $vsPath) {
+    Write-Host "ERROR: Visual Studio with C++ tools not found!"
+    exit 1
+}
+
+$vcvars = "$vsPath\VC\Auxiliary\Build\vcvarsall.bat"
+if (-not (Test-Path $vcvars)) {
+    Write-Host "ERROR: vcvarsall.bat not found at $vcvars"
+    exit 1
+}
+
+Write-Host "Setting up MSVC environment..."
+cmd.exe /c "`"$vcvars`" $Architecture && set" | ForEach-Object {
+    if ($_ -match "^(.*?)=(.*)$") {
+        Set-Item -Path "Env:\$($matches[1])" -Value $matches[2]
     }
 }
 
