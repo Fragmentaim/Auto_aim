@@ -8,7 +8,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(OpenCV REQUIRED)
 find_package(onnxruntime REQUIRED)
 
-add_executable(YoloAimAssistant main.cpp)
+add_executable(YoloAimAssistant 
+    main.cpp
+    MouseController.cpp
+    ScreenCapturer.cpp
+    ObjectDetector.cpp
+    AimAssistant.cpp
+)
 
 # Link D3D11 and DXGI
 target_link_libraries(YoloAimAssistant PRIVATE d3d11 dxgi)
