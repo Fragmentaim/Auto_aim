@@ -82,7 +82,8 @@ public:
     float nms_threshold = 0.4f;
     int smooth_aim_key = VK_LBUTTON;
     int single_shot_key = VK_F8;
-    double aim_smoothing = 1.0;
+    double aim_smoothing_x = 1.0;
+    double aim_smoothing_y = 1.0;
     double target_y_ratio = 0.3;
     double sensitivity = 1.0;
     double pixels_for_360_turn = 16410;
@@ -541,8 +542,8 @@ private:
             static std::mt19937 rng(std::random_device{}());
             std::uniform_int_distribution<int> dist(-cfg.mouse_random_jitter, cfg.mouse_random_jitter);
             
-            int move_x = static_cast<int>(corrected_dx * cfg.aim_smoothing) + (std::abs(corrected_dx) > 2 ? dist(rng) : 0);
-            int move_y = static_cast<int>(corrected_dy * cfg.aim_smoothing) + (std::abs(corrected_dy) > 2 ? dist(rng) : 0);
+            int move_x = static_cast<int>(corrected_dx * cfg.aim_smoothing_x) + (std::abs(corrected_dx) > 2 ? dist(rng) : 0);
+            int move_y = static_cast<int>(corrected_dy * cfg.aim_smoothing_y) + (std::abs(corrected_dy) > 2 ? dist(rng) : 0);
             
             if (std::abs(move_x) > 0 || std::abs(move_y) > 0) {
                 mouse.MoveRelative(move_x, move_y);
@@ -603,11 +604,14 @@ private:
         }
         
         cvui::context(cfg.window_name);
-        cvui::window(captured_frame, 10, 10, 250, 480, "Aim Assistant Settings");
-        cvui::beginColumn(captured_frame, 20, 40, 230, 430, 10);
+        cvui::window(captured_frame, 10, 10, 250, 520, "Aim Assistant Settings");
+        cvui::beginColumn(captured_frame, 20, 40, 230, 470, 10);
         
-        cvui::text("Aim Smoothing");
-        cvui::trackbar(210, &cfg.aim_smoothing, 0.0, 2.0);
+        cvui::text("Aim Speed X");
+        cvui::trackbar(210, &cfg.aim_smoothing_x, 0.0, 2.0);
+
+        cvui::text("Aim Speed Y");
+        cvui::trackbar(210, &cfg.aim_smoothing_y, 0.0, 2.0);
         
         cvui::text("Confidence Thresh");
         cvui::trackbar(210, &cfg.confidence_threshold, 0.01f, 1.0f);

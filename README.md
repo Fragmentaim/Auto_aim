@@ -7,7 +7,7 @@ A hardware-accelerated, highly-customizable YOLO-based AI Aim Assistant built in
 2. **OpenVINO EP Support**: Added Intel GPU (XMX) acceleration through the OpenVINO execution provider alongside TensorRT.
 3. **Human-like Mouse Movements**: Introduced randomness (jitter) into the mouse smoothing path to evade heuristic anti-cheat algorithms.
 4. **FOV Calibration**: Implemented `horizontal_fov` and `vertical_fov` input settings to automatically calculate precise pixel-to-degree mappings across different games.
-5. **Real-time UI**: Built a real-time UI overlay directly inside the OpenCV visualization window using `cvui`, allowing instantaneous configuration changes without restarting.
+5. **Real-time UI**: Built a real-time UI overlay directly inside the OpenCV visualization window using `cvui`, allowing instantaneous configuration changes without restarting. Including separate sliders for X and Y aim speeds.
 6. **Executable Compilation**: Set up a robust CMake build system paired with `vcpkg` dependency management.
 
 ## Compilation to `.exe`
