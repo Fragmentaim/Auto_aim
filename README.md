@@ -4,6 +4,12 @@
 
 ---
 
+### 视频介绍
+
+项目演示和实现思路见 B 站视频：[延迟低至7ms！从DXGI到TensorRT，开源实现通用FPS Auto_Aim](https://www.bilibili.com/video/BV1EBpwzyEyt/)。
+
+---
+
 ### 核心思路
 
 1.  **截图**: 使用 DXGI Desktop Duplication 实现低延迟画面捕获。
